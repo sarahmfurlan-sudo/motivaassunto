@@ -73,6 +73,31 @@ def montar(protocolo: str, dados: dict, destino: Destino, texto_original: str, c
     return msg
 
 
+def montar_alerta_atraso(r: dict, minutos: int) -> EmailMessage:
+    """Alerta à supervisão do CCO: pedido parado na aprovação além do prazo da prioridade."""
+    from .roteamento import _especial, carregar_tabela
+
+    triagem = _especial(carregar_tabela(), "triagem")
+    km = f"km {r['km']:g}" if r.get("km") is not None else "km não informado"
+    msg = EmailMessage()
+    msg["Subject"] = (f"[GUINCHO][ALERTA] {r['protocolo']} aguardando aprovação há {minutos} min "
+                      f"({ROTULO_PRIORIDADE.get(r['prioridade'], r['prioridade'])})")
+    msg["From"] = config.EMAIL_REMETENTE
+    msg["To"] = config.EMAIL_DEMO_PARA or triagem["email"]
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain="guincho.local")
+    msg["X-Protocolo"] = f"{r['protocolo']}-alerta"
+    msg.set_content("\n".join([
+        f"O pedido {r['protocolo']} está aguardando aprovação há {minutos} minutos.",
+        f"Prioridade: {ROTULO_PRIORIDADE.get(r['prioridade'], r['prioridade'])} · "
+        f"{r.get('rodovia') or 'rodovia?'} {km} · {r.get('resumo') or ''}",
+        f"Destino proposto: {r.get('responsavel')} — {r.get('motivo_destino')}",
+        "",
+        "Abra a interface (aba Aprovações) e aprove ou rejeite o pedido.",
+    ]))
+    return msg
+
+
 def enviar(msg: EmailMessage) -> dict:
     # Só usa o SMTP com servidor E usuário preenchidos; senão, grava o .eml.
     if config.SMTP_HOST and config.SMTP_USUARIO:

@@ -2,3 +2,6 @@ pandas>=2.0
 openpyxl>=3.1
 python-dotenv>=1.0
 pytest>=8.0
+pypdf>=4.0          # leitura da ficha de ocorrência em PDF (Sprint 2)
+streamlit>=1.40     # interface web de aprovação (Sprint 2)
+reportlab>=4.0      # só para regerar os PDFs de exemplo (scripts/gerar_fichas_exemplo.py)

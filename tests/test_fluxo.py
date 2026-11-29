@@ -37,8 +37,10 @@ def test_planilha_csv_e_excel_sao_recolhidas_e_movidas(ambiente_isolado):
     assert len(resultados) == 7
     assert not any(config.PASTA_ENTRADA.glob("ocorrencias_*"))
     assert len(list(config.PASTA_PROCESSADOS.iterdir())) == 2
-    assert len(list(config.PASTA_SAIDA_EMAILS.glob("*.eml"))) == 7
     assert len(registro.listar()) == 7
+    # Sprint 2: nada é encaminhado antes da aprovação humana.
+    assert all(r["status"] == "aguardando_aprovacao" for r in resultados)
+    assert not list(config.PASTA_SAIDA_EMAILS.glob("*.eml"))
 
 
 def test_mesma_origem_nao_duplica():
@@ -49,12 +51,13 @@ def test_mesma_origem_nao_duplica():
     assert len(registro.listar()) == 1
 
 
-def test_email_exemplo_vira_solicitacao_encaminhada():
-    from guincho import captura_email
+def test_email_exemplo_vira_solicitacao_e_aguarda_aprovacao():
+    from guincho import captura_email, pipeline
     msg = email.message_from_bytes((EXEMPLOS / "email_exemplo.eml").read_bytes())
     r = captura_email.processar_mensagem(msg)
     assert r["rodovia"] == "SP-348" and r["km"] == 23
-    assert r["base"] == "Base Operacional Jundiaí" and r["status"] == "encaminhada"
+    assert r["base"] == "Base Operacional Jundiaí" and r["status"] == "aguardando_aprovacao"
+    assert pipeline.aprovar(r["protocolo"], "Sup. Ana")["status"] == "encaminhada"
 
 
 def test_funcao_do_agente_de_voz_exige_confirmacao_e_registra():
@@ -66,9 +69,10 @@ def test_funcao_do_agente_de_voz_exige_confirmacao_e_registra():
         "relato": "Carreta com pane na faixa da direita, SP-348 km 98 sentido interior",
         "confirmado_pelo_usuario": True, "solicitante": "Insp. Marina"})
     assert r["ok"] and r["prioridade"] == "alta" and "Pesado Campinas" in r["mensagem_para_falar"]
+    assert "aprovação" in r["mensagem_para_falar"]
     c = agente_voz.executar_ferramenta("consultar_solicitacao", {"protocolo": r["protocolo"]})
     assert c["ok"] and [e["evento"] for e in c["linha_do_tempo"]] == [
-        "recebida", "interpretada", "destino_decidido", "encaminhada"]
+        "recebida", "interpretada", "destino_decidido", "aguardando_aprovacao"]
 
 
 def test_falha_no_envio_e_reenviada_na_rodada_seguinte(monkeypatch):
@@ -80,6 +84,7 @@ def test_falha_no_envio_e_reenviada_na_rodada_seguinte(monkeypatch):
 
     monkeypatch.setattr(encaminhamento, "enviar", fora_do_ar)
     r = pipeline.processar("Carro quebrado SP-348 km 30 sentido capital", "email", "x", "email:<2@x>")
+    r = pipeline.aprovar(r["protocolo"], "Sup. Ana")
     assert r["status"] == "erro_encaminhamento"
     assert pipeline.reenviar_pendentes() == []          # ainda fora do ar: continua pendente
 
@@ -95,6 +100,7 @@ def test_smtp_sem_usuario_grava_arquivo_em_vez_de_tentar_enviar(monkeypatch):
     monkeypatch.setattr(config, "SMTP_HOST", "smtp.gmail.com")
     monkeypatch.setattr(config, "SMTP_USUARIO", "")
     r = pipeline.processar("Carro quebrado SP-348 km 30 sentido capital", "teste", "x")
+    r = pipeline.aprovar(r["protocolo"], "Sup. Ana")
     assert r["status"] == "encaminhada"
     assert list(config.PASTA_SAIDA_EMAILS.glob("*.eml"))
 

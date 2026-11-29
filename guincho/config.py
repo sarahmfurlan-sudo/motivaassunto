@@ -20,6 +20,7 @@ PASTA_PROCESSADOS = _pasta("PASTA_PROCESSADOS", "processados")
 PASTA_ERROS = _pasta("PASTA_ERROS", "erros")
 PASTA_SAIDA_EMAILS = _pasta("PASTA_SAIDA_EMAILS", "saida/emails")  # e-mails gerados quando não há SMTP
 PASTA_LOGS = _pasta("PASTA_LOGS", "logs")
+PASTA_RELATORIOS = _pasta("PASTA_RELATORIOS", "saida/relatorios")  # relatórios de encerramento aprovados
 
 BANCO = Path(os.getenv("BANCO", str(RAIZ / "dados" / "guincho.db")))
 TABELA_RESPONSAVEIS = Path(os.getenv("TABELA_RESPONSAVEIS", str(RAIZ / "dados" / "responsaveis.csv")))
@@ -50,3 +51,11 @@ EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", SMTP_USUARIO or "automacao@exempl
 EMAIL_DEMO_PARA = os.getenv("EMAIL_DEMO_PARA", "")
 
 INTERVALO_SEGUNDOS = int(os.getenv("INTERVALO_SEGUNDOS", "30"))
+
+# Prazo para a aprovação humana, em minutos, por prioridade. Passou do prazo, a supervisão
+# do CCO recebe um alerta (exceção de atraso). Ex.: PRAZO_APROVACAO_ALTA=5
+PRAZO_APROVACAO_MIN = {
+    "alta": int(os.getenv("PRAZO_APROVACAO_ALTA", "5")),
+    "media": int(os.getenv("PRAZO_APROVACAO_MEDIA", "15")),
+    "baixa": int(os.getenv("PRAZO_APROVACAO_BAIXA", "30")),
+}

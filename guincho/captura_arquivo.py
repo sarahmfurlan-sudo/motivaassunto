@@ -1,7 +1,8 @@
-"""Captura por arquivo: recolhe planilhas (CSV ou Excel) deixadas na pasta entrada/.
+"""Captura por arquivo: recolhe planilhas (CSV ou Excel) e fichas de ocorrência (PDF) da pasta entrada/.
 
 Cada linha é uma solicitação. A coluna com o texto pode se chamar relato, texto,
 descricao ou ocorrencia; solicitante e data_hora são opcionais.
+Cada PDF é uma ficha de ocorrência: a IA lê o documento (pipeline.processar_documento).
 Depois de processado, o arquivo vai para processados/ (ou erros/, se não puder ser lido).
 """
 from __future__ import annotations
@@ -17,7 +18,7 @@ from . import config, pipeline
 from .log import obter_logger
 
 log = obter_logger()
-EXTENSOES = {".csv", ".xlsx", ".xls"}
+EXTENSOES = {".csv", ".xlsx", ".xls", ".pdf"}
 COLUNAS_TEXTO = ["relato", "texto", "descricao", "descrição", "ocorrencia", "ocorrência", "mensagem"]
 
 
@@ -66,7 +67,10 @@ def recolher() -> list[dict]:
             continue
         carimbo = datetime.now().strftime("%Y%m%d_%H%M%S")
         try:
-            resultados = processar_arquivo(caminho)
+            if caminho.suffix.lower() == ".pdf":
+                resultados = [pipeline.processar_documento(caminho, "pdf", "pasta_entrada")]
+            else:
+                resultados = processar_arquivo(caminho)
             shutil.move(caminho, config.PASTA_PROCESSADOS / f"{carimbo}_{caminho.name}")
             log.info("Arquivo %s: %d solicitação(ões).", caminho.name, len(resultados))
             todos += resultados

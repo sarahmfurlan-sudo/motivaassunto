@@ -6,6 +6,16 @@
   python -m guincho listar           mostra as últimas solicitações
   python -m guincho ver PROTOCOLO    mostra o registro completo e a linha do tempo
   python -m guincho voz              simulador do agente de voz (function calling)
+
+Sprint 2 (aprovação humana, ficha em PDF e relatório):
+  python -m guincho interface                      abre a interface web (Streamlit)
+  python -m guincho pdf CAMINHO.pdf                a IA lê a ficha de ocorrência em PDF
+  python -m guincho pendentes                      pedidos aguardando aprovação
+  python -m guincho aprovar PROTOCOLO "Nome"       aprova e encaminha
+  python -m guincho rejeitar PROTOCOLO "Nome" "motivo"
+  python -m guincho concluir PROTOCOLO "o que foi feito"   a IA gera o relatório de encerramento
+  python -m guincho aprovar-relatorio PROTOCOLO "Nome"     aprova e arquiva o relatório
+  python -m guincho medir                          mede o tempo da automação com os exemplos
 """
 from __future__ import annotations
 
@@ -21,6 +31,10 @@ log = obter_logger()
 
 def uma_rodada() -> list[dict]:
     resultados = []
+    try:
+        pipeline.verificar_aprovacoes_atrasadas()       # exceção de prazo da aprovação humana
+    except Exception as e:
+        log.error("Verificação de aprovações atrasadas falhou: %s", e)
     for nome, captura in (("reenvio", pipeline.reenviar_pendentes), ("e-mail", captura_email.recolher),
                           ("arquivo", captura_arquivo.recolher)):
         try:
@@ -33,7 +47,7 @@ def uma_rodada() -> list[dict]:
 def imprimir(r: dict) -> None:
     km = f"km {r['km']:g}" if r.get("km") is not None else "km ?"
     marca = " (já existia)" if r.get("duplicado") else ""
-    print(f"{r['protocolo']}{marca} | {r['prioridade'].upper():5} | {r['status']:11} | "
+    print(f"{r['protocolo']}{marca} | {r['prioridade'].upper():5} | {r['status']:20} | "
           f"{r.get('rodovia') or '?'} {km} | {r['tipo_veiculo']} → {r['responsavel']}")
 
 
@@ -88,6 +102,41 @@ def main(args: list[str]) -> int:
     elif cmd == "voz":
         from .simulador_voz import conversar
         conversar()
+    elif cmd == "interface":
+        import subprocess
+        app = config.RAIZ / "interface" / "app.py"
+        return subprocess.call([sys.executable, "-m", "streamlit", "run", str(app)])
+    elif cmd == "pdf" and len(args) > 1:
+        from .documento import ErroDocumento
+        try:
+            imprimir(pipeline.processar_documento(args[1], "pdf", "linha_de_comando"))
+        except ErroDocumento as e:
+            print(f"Ficha não processada: {e}")
+            return 1
+    elif cmd == "pendentes":
+        for r in registro.listar_por_status("aguardando_aprovacao"):
+            km = f"km {r['km']:g}" if r["km"] is not None else "km ?"
+            print(f"{r['protocolo']} | {r['prioridade']:5} | {r['rodovia'] or '?'} {km} | "
+                  f"{r['responsavel']} | {r['resumo']}")
+    elif cmd in ("aprovar", "rejeitar", "concluir", "aprovar-relatorio") and len(args) > 2:
+        try:
+            if cmd == "aprovar":
+                imprimir(pipeline.aprovar(args[1], args[2]))
+            elif cmd == "rejeitar":
+                imprimir(pipeline.rejeitar(args[1], args[2], " ".join(args[3:])))
+            elif cmd == "concluir":
+                r = pipeline.concluir_missao(args[1], " ".join(args[2:]), "linha_de_comando")
+                print(r["relatorio"])
+                print(f"\n[{r['relatorio_metodo']}] Relatório aguardando aprovação.")
+            else:
+                r = pipeline.aprovar_relatorio(args[1], args[2])
+                print(f"{r['protocolo']} arquivado em {r['relatorio_arquivo']}")
+        except pipeline.ErroAprovacao as e:
+            print(f"Não foi possível: {e}")
+            return 1
+    elif cmd == "medir":
+        from .medicao import medir
+        medir()
     else:
         print(__doc__)
     return 0

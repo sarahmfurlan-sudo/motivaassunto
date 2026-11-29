@@ -81,16 +81,29 @@ Regras:
 - Responda somente com o JSON pedido."""
 
 
-def interpretar(texto: str) -> dict:
-    """Interpreta o texto. Usa a IA local; se ela falhar ou estiver desligada, usa o plano B."""
+INSTRUCOES_DOCUMENTO = """O texto abaixo foi extraído de uma FICHA DE OCORRÊNCIA em PDF preenchida em campo.
+Os rótulos do formulário (Rodovia, Km, Sentido, Veículo, Placa, Descrição...) aparecem misturados
+aos valores. Use os valores preenchidos; ignore rótulos sem valor, cabeçalhos e instruções do
+formulário. Campos marcados com "X" ou "[X]" estão selecionados."""
+
+
+def interpretar(texto: str, documento: bool = False) -> dict:
+    """Interpreta o texto. Usa a IA local; se ela falhar ou estiver desligada, usa o plano B.
+
+    documento=True avisa a IA de que o texto veio de uma ficha em PDF (formulário).
+    """
     if config.USAR_IA:
         try:
-            dados = _interpretar_com_ia(texto)
+            dados = _interpretar_com_ia(texto, documento)
             dados["metodo"] = f"ia:{config.MODELO_IA}"
             return _normalizar(dados)
         except Exception as e:  # Ollama fechado, modelo não baixado, resposta inválida...
             log.warning("IA indisponível (%s). Usando o plano B por regras.", e)
     dados = interpretar_por_regras(texto)
+    if documento:                       # na ficha, o resumo vem do campo "Descrição"
+        m = re.search(r"(?is)descri[cç][aã]o\s*:\s*(.+?)(?:\n[^\n:]{2,30}:|\Z)", texto)
+        if m:
+            dados["resumo"] = _resumo(m.group(1))
     dados["metodo"] = "regras"
     return _normalizar(dados)
 
@@ -115,10 +128,11 @@ EXEMPLO_SAIDA = {
 }
 
 
-def montar_mensagens(texto: str) -> list[dict]:
+def montar_mensagens(texto: str, documento: bool = False) -> list[dict]:
     import json
 
-    instrucoes = (f"{INSTRUCOES}\n\nDevolva um objeto JSON com exatamente estes campos:\n"
+    extra = f"\n\n{INSTRUCOES_DOCUMENTO}" if documento else ""
+    instrucoes = (f"{INSTRUCOES}{extra}\n\nDevolva um objeto JSON com exatamente estes campos:\n"
                   f"{_guia_dos_campos()}\n\nExemplo de resposta para "
                   f"\"Gol no acostamento km 42 da Bandeirantes sentido capital, pneu estourado\":\n"
                   f"{json.dumps(EXEMPLO_SAIDA, ensure_ascii=False)}")
@@ -126,7 +140,7 @@ def montar_mensagens(texto: str) -> list[dict]:
             {"role": "user", "content": f"Relato recebido:\n\"\"\"\n{texto}\n\"\"\""}]
 
 
-def _interpretar_com_ia(texto: str) -> dict:
+def _interpretar_com_ia(texto: str, documento: bool = False) -> dict:
     """Chama o modelo local pedindo um JSON com os campos de ESQUEMA.
 
     Usa o modo "json" do Ollama (garante JSON válido) com os campos descritos no texto.
@@ -137,7 +151,7 @@ def _interpretar_com_ia(texto: str) -> dict:
 
     from . import ollama
 
-    resposta = ollama.chat(montar_mensagens(texto), formato="json")
+    resposta = ollama.chat(montar_mensagens(texto, documento), formato="json")
     try:
         dados = json.loads(resposta.get("content", ""))
     except json.JSONDecodeError as e:
@@ -179,12 +193,12 @@ def interpretar_por_regras(texto: str) -> dict:
                 break
 
     km = None
-    m = re.search(r"\bkm\s*(\d+(?:[.,]\d+)?)", t) or re.search(r"\bno\s+(\d{1,3})\b", t)
+    m = re.search(r"\bkm\s*:?\s*(\d+(?:[.,]\d+)?)", t) or re.search(r"\bno\s+(\d{1,3})\b", t)
     if m:
         km = float(m.group(1).replace(",", "."))
 
     sentido = None
-    m = re.search(r"sentido\s+(capital|interior|norte|sul|leste|oeste|sao paulo|sp)", t)
+    m = re.search(r"sentido\s*:?\s*(capital|interior|norte|sul|leste|oeste|sao paulo|sp)", t)
     if m:
         sentido = "capital" if m.group(1) in ("sao paulo", "sp") else m.group(1)
 
@@ -216,7 +230,7 @@ def interpretar_por_regras(texto: str) -> dict:
 
     vitimas = bool(re.search(r"vitima|ferid|machucad|socorro medico|\baph\b|dor n|desacordad|inconscient|presa? nas? ferragens", t)) and not re.search(
         r"(sem|nenhuma?|ninguem)\s+(vitimas?|ferid|machucad)|nao ha (vitimas?|ferid)", t)
-    carga_perigosa = bool(re.search(r"carga perigosa|produto perigoso|inflamavel|vazamento de (combustivel|oleo|produto)|caminhao-?tanque|quimic", t))
+    carga_perigosa = not re.search(r"sem carga perigosa", t) and bool(re.search(r"carga perigosa|produto perigoso|inflamavel|vazamento de (combustivel|oleo|produto)|caminhao-?tanque|quimic", t))
 
     placa = None
     m = re.search(r"\b([a-z]{3})-?(\d[a-z0-9]\d{2})\b", t)

@@ -10,7 +10,7 @@ import pytest
 def ambiente_isolado(tmp_path, monkeypatch):
     for nome, sub in [("PASTA_ENTRADA", "entrada"), ("PASTA_PROCESSADOS", "processados"),
                       ("PASTA_ERROS", "erros"), ("PASTA_SAIDA_EMAILS", "saida"),
-                      ("PASTA_LOGS", "logs")]:
+                      ("PASTA_LOGS", "logs"), ("PASTA_RELATORIOS", "relatorios")]:
         monkeypatch.setenv(nome, str(tmp_path / sub))
     monkeypatch.setenv("BANCO", str(tmp_path / "teste.db"))
     monkeypatch.setenv("USAR_IA", "nao")
