@@ -1,40 +1,56 @@
-# Estimativa de ganho em relação ao processo manual
+# Estimativa de ganho em relação ao processo manual — Sprint 2
 
-**Natureza dos números:** os tempos do processo manual são **premissas do grupo**, baseadas no fluxo
-"Contexto – Atual" apresentado pela Motiva (inspetor relata ao CCO, operador redigita, escolhe a base
-e aciona por telefone). Eles precisam ser validados com a operação real. O tempo da parte automática
-é **medido** com `python -m guincho medir`.
+## Medição observada em 28/11/2026
+
+Teste local com Qwen 2.5:3b via Ollama, 100% CPU, contexto de 4096 tokens e modelo ocupando 2,2 GB, conforme `ollama ps`. Os horários foram obtidos dos logs e das gravações originais da demonstração, não do vídeo editado.
+
+| Evento | Horário |
+|---|---|
+| Primeiro log da execução do lote | 21:52:43 |
+| Primeira ficha válida registrada | 21:54:39 |
+| Segunda ficha válida registrada | 21:55:34 |
+| Ficha digitalizada sem texto rejeitada | 21:55:34 |
+| Última solicitação registrada | 22:00:30 |
+| Missão de demonstração concluída | 22:07:27 |
+| Gravação com relatório gerado | Por volta de 22:10–22:11 |
+
+- Janela observada do processamento: 7 min 47 s, com sete solicitações registradas (dois PDFs e cinco linhas CSV) e uma ficha inválida tratada.
+- Média efetiva do lote: aproximadamente 66,7 s por solicitação válida, incluindo a sobrecarga e a exceção. Não corresponde ao tempo isolado de inferência.
+- Geração de um relatório: aproximadamente 3–4 min, estimados a partir da conclusão da missão e da gravação seguinte. Não há cronometragem isolada da geração.
+- A interface identificou Qwen 2.5:3b como responsável pela interpretação da primeira ficha e pela geração do relatório. Não foi verificado o método individual dos outros seis pedidos.
+- O comando `python -m guincho medir` não foi executado nesta medição; ele permanece disponível para um benchmark controlado. O benchmark anterior com regras (0,02 s por pedido, informado na documentação original) não representa o desempenho da IA.
 
 ## Tempo por solicitação
 
+Os tempos manuais e os tempos de interação humana abaixo são premissas adotadas no projeto, ainda não validadas com a operação real da Motiva. Os tempos automáticos são aproximações do teste acima.
+
 | Etapa | Manual (premissa) | Automatizado |
-|---|---|---|
-| Inspetor relata (rádio/telefone × fala ou ficha) | 2 min | 1 min |
-| Operador redigita a ocorrência | 3 min | 0 (IA interpreta) |
-| Ligação de volta por dado faltante (em ~30% dos casos, 3 min cada) | 0,9 min | 0 (campos faltantes apontados; supervisor corrige na aprovação) |
-| Escolher a base que atende o trecho | 1 min | 0 (regra) |
-| Acionar a base (telefone/mensagem) | 2 min | 0 (e-mail automático após aprovar) |
-| Revisar e aprovar o pedido | — | 1 min |
-| Redigir o relatório de encerramento | 8 min | 0 (IA redige) |
-| Revisar e aprovar o relatório | — | 2 min |
-| **Total por solicitação** | **16,9 min** | **4 min** |
+|---|---:|---:|
+| Inspetor relata | 2 min | 1 min |
+| Operador redigita a ocorrência | 3 min | 0 |
+| Ligação de volta por dado faltante | 0,9 min | 0* |
+| Escolher a base | 1 min | 0 |
+| Acionar a base | 2 min | 0 |
+| Interpretar, aplicar regra e registrar | — | 1,11 min |
+| Revisar e aprovar pedido | — | 1 min |
+| Redigir relatório de encerramento | 8 min | 3–4 min |
+| Revisar e aprovar relatório | — | 2 min |
+| **Total estimado** | **16,9 min** | **8,1–9,1 min** |
 
-Parte automática medida (interpretação + regra + registro, até a proposta de aprovação):
-**0,02 s por pedido** em média com o plano B por regras, nos 7 exemplos do repositório (5 da
-planilha e 2 fichas em PDF). Com a IA local (Qwen 2.5 3B no Ollama, sem placa de vídeo), a
-interpretação leva alguns segundos por pedido; rode `python -m guincho medir` com `USAR_IA=sim`
-para medir na sua máquina. Em todos os casos, é desprezível perto do tempo das pessoas.
+\* Supõe que os dados faltantes sejam resolvidos durante a revisão; casos que exigem contato adicional podem aumentar o tempo.
 
-## Ganho
+## Ganho estimado
 
-- **12,9 minutos a menos por solicitação (−76%)**, nas premissas acima.
-- Com **40 solicitações de guincho por dia** num CCO (premissa de volume), são cerca de
-  **8,6 horas de trabalho por dia**, o equivalente a um turno inteiro de operador.
-- Ganhos que não entram na conta de tempo: o inspetor não manuseia rádio ou celular para ditar
-  dados (segurança), a base certa é escolhida sempre pela mesma regra, cada decisão fica na linha do
-  tempo com nome e horário, e o relatório sai padronizado.
+- Redução do tempo operacional sequencial: aproximadamente 7,8–8,8 min por solicitação (46%–52%).
+- Trabalho humano estimado: 4 min contra 16,9 min no processo manual, uma redução potencial de 76% de trabalho ativo, se a espera da IA não exigir dedicação exclusiva. Não equivale a uma redução de 76% no tempo total.
+- Para 40 solicitações por dia (volume hipotético), a redução acumulada do tempo sequencial seria de aproximadamente 5,2–5,9 horas, não necessariamente horas de mão de obra economizadas.
+- Outros benefícios: tratamento de exceções, rastreabilidade, padronização dos relatórios e aprovação humana antes do encaminhamento e do arquivamento.
 
-## Como validar com a operação
-1. Cronometrar 20 atendimentos reais no processo atual (relato → acionamento → relatório).
-2. Rodar a automação em paralelo (sombra) nos mesmos casos e medir o tempo de aprovação.
-3. Trocar as premissas desta tabela pelos tempos medidos.
+## Limitações do teste e próximos passos
+
+O teste foi demonstrativo, com dados de exemplo e atendimento simulado. Os tempos não incluem a duração física do atendimento na rodovia e não representam uma medição de produtividade real da Motiva. O teste identificou oportunidades de melhoria na consistência dos campos revisados pelo operador, incluindo o indicador de vítimas, e na descrição da aprovação humana no relatório gerado. A validação da qualidade dos registros deve ser realizada separadamente da medição de desempenho. O vídeo demonstrativo contém cortes nos períodos de espera e não deve ser utilizado como referência de duração total.
+
+1. Cronometrar 20 atendimentos reais no processo manual.
+2. Medir a automação em paralelo, incluindo tempos de aprovação, geração e correções.
+3. Executar `python -m guincho medir` com IA ativa para obter média e máximo por solicitação em ambiente controlado.
+4. Atualizar as premissas e avaliar a otimização do modelo local sem comprometer a qualidade.
