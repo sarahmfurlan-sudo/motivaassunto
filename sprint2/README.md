@@ -27,7 +27,7 @@ destino, **o supervisor aprova** (podendo corrigir), o encaminhamento sai, a bas
 | Aprovação humana antes da ação final | `pipeline.aprovar` / `pipeline.rejeitar` (encaminhamento) e `pipeline.aprovar_relatorio` (arquivamento) |
 | Disparo pela interface ou pelo agente | `interface/app.py` (Streamlit) e `agente_voz.py` (`registrar_solicitacao_guincho`, `concluir_missao`) |
 | Desenho do fluxo | [`docs/fluxo-sprint2.md`](docs/fluxo-sprint2.md) |
-| Estimativa de ganho | [`docs/ganho.md`](docs/ganho.md): 16,9 → 4 min por solicitação (−76%), nas premissas descritas |
+| Estimativa de ganho | [`docs/ganho.md`](docs/ganho.md): 16,9 → 8,1–9,1 min por solicitação (−46% a −52%); trabalho humano ativo 16,9 → 4 min (−76%), nas premissas descritas |
 | Decisão de arquitetura | [`docs/adr/ADR-002-aprovacao-humana-antes-da-acao.md`](docs/adr/ADR-002-aprovacao-humana-antes-da-acao.md) |
 
 ```
